@@ -1,0 +1,77 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: gadai-emas-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: gadai
+      POSTGRES_PASSWORD: gadai_secret
+      POSTGRES_DB: gadai_emas
+    ports:
+      - "55432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gadai -d gadai_emas"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  s3:
+    image: chrislusf/seaweedfs:latest
+    container_name: gadai-emas-s3
+    restart: unless-stopped
+    command: server -s3 -s3.port=9000 -dir=/data
+    ports:
+      - "9000:9000"
+    volumes:
+      - s3_data:/data
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    container_name: gadai-emas-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://gadai:gadai_secret@postgres:5432/gadai_emas?schema=public
+      PORT: 4000
+      NODE_ENV: development
+      CORS_ORIGIN: http://localhost:3000
+      JWT_ACCESS_SECRET: change-me-access-secret-min-32-chars-gadai-emas
+      JWT_REFRESH_SECRET: change-me-refresh-secret-min-32-chars-gadai-emas
+      JWT_ACCESS_EXPIRES_IN: 15m
+      JWT_REFRESH_EXPIRES_IN: 7d
+      S3_ENDPOINT: http://s3:9000
+      S3_REGION: ap-southeast-1
+      S3_BUCKET: gadai-emas-media
+      S3_ACCESS_KEY_ID: localdev
+      S3_SECRET_ACCESS_KEY: localdev123
+      S3_FORCE_PATH_STYLE: "true"
+      S3_PUBLIC_URL: http://localhost:9000
+    ports:
+      - "4000:4000"
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:4000/api
+    container_name: gadai-emas-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:4000/api
+    ports:
+      - "3000:3000"
+
+volumes:
+  postgres_data:
+  s3_data:

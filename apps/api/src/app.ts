@@ -1,0 +1,49 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import { env } from './config/env';
+import { errorHandler } from './middleware/errorHandler';
+import authRoutes from './routes/auth';
+import customerRoutes from './routes/customers';
+import goldRateRoutes from './routes/goldRates';
+import loanRoutes from './routes/loans';
+import vaultRoutes from './routes/vault';
+import dashboardRoutes from './routes/dashboard';
+import uploadRoutes from './routes/uploads';
+
+export function createApp() {
+  const app = express();
+
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: env.corsOrigin.split(',').map((o) => o.trim()),
+      credentials: true,
+    })
+  );
+  app.use(express.json({ limit: '5mb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({
+      status: 'ok',
+      service: 'gadai-emas-api',
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.use('/api/auth', authRoutes);
+  app.use('/api/customers', customerRoutes);
+  app.use('/api/gold-rates', goldRateRoutes);
+  app.use('/api/loans', loanRoutes);
+  app.use('/api/vault', vaultRoutes);
+  app.use('/api/dashboard', dashboardRoutes);
+  app.use('/api/uploads', uploadRoutes);
+
+  app.use((_req, res) => {
+    res.status(404).json({ error: 'Endpoint tidak ditemukan' });
+  });
+
+  app.use(errorHandler);
+
+  return app;
+}

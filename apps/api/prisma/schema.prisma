@@ -1,0 +1,271 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  KASIR
+  PENAKSIR
+  KEPALA_CABANG
+  ADMIN
+}
+
+enum GoldKarat {
+  K24
+  K22
+  K18
+  K14
+}
+
+enum LoanStatus {
+  AKTIF
+  DIPERPANJANG
+  JATUH_TEMPO
+  SIAP_LELANG
+  LUNAS
+  LELANG
+}
+
+enum VaultStatus {
+  DI_BRANKAS
+  DISERAHKAN
+  SIAP_LELANG
+  TERLELANG
+}
+
+enum VaultAction {
+  MASUK_BRANKAS
+  PINDAH_LOKASI
+  KELUAR_TEBUS
+  KELUAR_LELANG
+}
+
+enum PaymentType {
+  PENCAIRAN
+  SEWA_MODAL
+  CICIL_POKOK
+  PERPANJANGAN
+  PELUNASAN
+  BIAYA_ADMIN
+}
+
+enum PaymentMethod {
+  TUNAI
+  TRANSFER
+}
+
+model Branch {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  address   String
+  phone     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users           User[]
+  customers       Customer[]
+  goldRates       GoldRate[]
+  pawnLoans       PawnLoan[]
+  collateralItems CollateralItem[]
+  payments        Payment[]
+  auditLogs       AuditLog[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  branchId     String
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         UserRole
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  branch         Branch         @relation(fields: [branchId], references: [id])
+  refreshTokens  RefreshToken[]
+  updatedRates   GoldRate[]     @relation("GoldRateUpdater")
+  appraisedLoans PawnLoan[]     @relation("LoanAppraiser")
+  approvedLoans  PawnLoan[]     @relation("LoanApprover")
+  payments       Payment[]      @relation("PaymentCashier")
+  vaultLogs      VaultLog[]     @relation("VaultPerformer")
+  auditLogs      AuditLog[]
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Customer {
+  id            String   @id @default(cuid())
+  branchId      String
+  nik           String   @unique
+  fullName      String
+  phone         String
+  address       String
+  ktpPhotoKey   String?
+  notes         String?
+  isBlacklisted Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  branch    Branch     @relation(fields: [branchId], references: [id])
+  pawnLoans PawnLoan[]
+
+  @@index([branchId])
+  @@index([fullName])
+}
+
+model GoldRate {
+  id            String    @id @default(cuid())
+  branchId      String
+  karat         GoldKarat
+  purityPercent Decimal   @db.Decimal(5, 2)
+  pricePerGram  Decimal   @db.Decimal(15, 0)
+  maxLtvPercent Decimal   @db.Decimal(5, 2)
+  effectiveDate DateTime  @default(now())
+  updatedById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  branch    Branch @relation(fields: [branchId], references: [id])
+  updatedBy User?  @relation("GoldRateUpdater", fields: [updatedById], references: [id])
+
+  @@unique([branchId, karat])
+}
+
+model PawnLoan {
+  id                    String     @id @default(cuid())
+  branchId              String
+  ticketNumber          String     @unique
+  customerId            String
+  appraiserId           String
+  approvedById          String?
+  principalAmount       Decimal    @db.Decimal(15, 0)
+  outstandingPrincipal  Decimal    @db.Decimal(15, 0)
+  appraisedTotalValue   Decimal    @db.Decimal(15, 0)
+  ltvPercent            Decimal    @db.Decimal(5, 2)
+  interestRatePer15Days Decimal    @db.Decimal(5, 3)
+  adminFee              Decimal    @db.Decimal(15, 0) @default(0)
+  tenorDays             Int        @default(120)
+  gracePeriodDays       Int        @default(15)
+  startDate             DateTime   @default(now())
+  interestBaseDate      DateTime   @default(now())
+  maturityDate          DateTime
+  gracePeriodEndDate    DateTime
+  status                LoanStatus @default(AKTIF)
+  renewalCount          Int        @default(0)
+  notes                 String?
+  createdAt             DateTime   @default(now())
+  updatedAt             DateTime   @updatedAt
+
+  branch          Branch           @relation(fields: [branchId], references: [id])
+  customer        Customer         @relation(fields: [customerId], references: [id])
+  appraiser       User             @relation("LoanAppraiser", fields: [appraiserId], references: [id])
+  approvedBy      User?            @relation("LoanApprover", fields: [approvedById], references: [id])
+  collateralItems CollateralItem[]
+  payments        Payment[]
+
+  @@index([branchId, status])
+  @@index([customerId])
+  @@index([maturityDate])
+}
+
+model CollateralItem {
+  id                   String      @id @default(cuid())
+  pawnLoanId           String
+  branchId             String
+  itemType             String
+  description          String
+  karat                GoldKarat
+  grossWeightGrams     Decimal     @db.Decimal(10, 3)
+  stoneDeductionGrams  Decimal     @db.Decimal(10, 3) @default(0)
+  netWeightGrams       Decimal     @db.Decimal(10, 3)
+  goldRatePerGram      Decimal     @db.Decimal(15, 0)
+  appraisedValue       Decimal     @db.Decimal(15, 0)
+  photoKeys            String[]    @default([])
+  sealCode             String      @unique
+  vaultSlot            String
+  vaultStatus          VaultStatus @default(DI_BRANKAS)
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  pawnLoan  PawnLoan   @relation(fields: [pawnLoanId], references: [id], onDelete: Cascade)
+  branch    Branch     @relation(fields: [branchId], references: [id])
+  vaultLogs VaultLog[]
+
+  @@index([branchId, vaultStatus])
+  @@index([pawnLoanId])
+}
+
+model VaultLog {
+  id               String      @id @default(cuid())
+  collateralItemId String
+  action           VaultAction
+  fromSlot         String?
+  toSlot           String?
+  performedById    String
+  notes            String?
+  createdAt        DateTime    @default(now())
+
+  collateralItem CollateralItem @relation(fields: [collateralItemId], references: [id], onDelete: Cascade)
+  performedBy    User           @relation("VaultPerformer", fields: [performedById], references: [id])
+
+  @@index([collateralItemId])
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  pawnLoanId    String
+  branchId      String
+  receiptNumber String        @unique
+  type          PaymentType
+  amount        Decimal       @db.Decimal(15, 0)
+  principalPaid Decimal       @db.Decimal(15, 0) @default(0)
+  interestPaid  Decimal       @db.Decimal(15, 0) @default(0)
+  feePaid       Decimal       @db.Decimal(15, 0) @default(0)
+  slabsCovered  Int           @default(0)
+  paymentMethod PaymentMethod @default(TUNAI)
+  cashierId     String
+  paidAt        DateTime      @default(now())
+  notes         String?
+  createdAt     DateTime      @default(now())
+
+  pawnLoan PawnLoan @relation(fields: [pawnLoanId], references: [id], onDelete: Cascade)
+  branch   Branch   @relation(fields: [branchId], references: [id])
+  cashier  User     @relation("PaymentCashier", fields: [cashierId], references: [id])
+
+  @@index([pawnLoanId])
+  @@index([branchId, paidAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  branchId   String
+  userId     String?
+  action     String
+  entityType String
+  entityId   String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  branch Branch @relation(fields: [branchId], references: [id])
+  user   User?  @relation(fields: [userId], references: [id])
+
+  @@index([branchId, createdAt])
+  @@index([entityType, entityId])
+}

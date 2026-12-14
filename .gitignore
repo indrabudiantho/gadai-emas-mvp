@@ -1,0 +1,10 @@
+node_modules/
+.env
+.env.local
+dist/
+.next/
+out/
+coverage/
+cdk.out/
+*.log
+.DS_Store

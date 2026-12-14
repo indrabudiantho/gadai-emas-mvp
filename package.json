@@ -1,0 +1,21 @@
+{
+  "name": "gadai-emas-mvp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sistem Back-Office Gadai Emas (Gold Pawn Shop MVP) - Indonesia",
+  "workspaces": [
+    "apps/api",
+    "apps/web",
+    "infra"
+  ],
+  "scripts": {
+    "dev:api": "npm --workspace apps/api run dev",
+    "dev:web": "npm --workspace apps/web run dev",
+    "build": "npm --workspace apps/api run build && npm --workspace apps/web run build",
+    "test": "npm --workspace apps/api test",
+    "db:migrate": "npm --workspace apps/api run db:migrate",
+    "db:push": "npm --workspace apps/api run db:push",
+    "db:seed": "npm --workspace apps/api run db:seed",
+    "infra:synth": "npm --workspace infra run synth"
+  }
+}
