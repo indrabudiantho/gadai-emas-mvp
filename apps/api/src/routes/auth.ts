@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { env } from '../config/env';
@@ -8,6 +9,26 @@ import { requireAuth, AuthUserPayload } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 
 const router = Router();
+
+const loginRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 10, // max 10 login attempts per IP per 15 minutes
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: 'Terlalu banyak percobaan masuk. Silakan coba lagi dalam 15 menit.',
+  },
+});
+
+const refreshRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: 'Terlalu banyak permintaan refresh token. Silakan coba beberapa saat lagi.',
+  },
+});
 
 const loginSchema = z.object({
   email: z.string().email('Format email tidak valid'),
@@ -28,7 +49,7 @@ function signTokens(payload: AuthUserPayload) {
   return { accessToken, refreshToken };
 }
 
-router.post('/login', async (req, res, next) => {
+router.post('/login', loginRateLimiter, async (req, res, next) => {
   try {
     const body = loginSchema.parse(req.body);
     const user = await prisma.user.findUnique({
@@ -80,7 +101,7 @@ router.post('/login', async (req, res, next) => {
   }
 });
 
-router.post('/refresh', async (req, res, next) => {
+router.post('/refresh', refreshRateLimiter, async (req, res, next) => {
   try {
     const { refreshToken } = refreshSchema.parse(req.body);
 

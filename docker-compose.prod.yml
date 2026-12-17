@@ -1,0 +1,59 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: gadai-emas-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gadai}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-gadai_emas}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gadai} -d ${POSTGRES_DB:-gadai_emas}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    container_name: gadai-emas-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-gadai}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-gadai_emas}?schema=public
+      PORT: 4000
+      NODE_ENV: production
+      CORS_ORIGIN: https://${APP_DOMAIN:?APP_DOMAIN is required in .env}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required in .env}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET is required in .env}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      S3_REGION: ${S3_REGION:?S3_REGION is required in .env}
+      S3_BUCKET: ${S3_BUCKET:?S3_BUCKET is required in .env}
+      S3_FORCE_PATH_STYLE: "false"
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+    ports:
+      - "127.0.0.1:4000:4000"
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: https://${APP_DOMAIN:?APP_DOMAIN is required in .env}/api
+    container_name: gadai-emas-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      NEXT_PUBLIC_API_URL: https://${APP_DOMAIN:?APP_DOMAIN is required in .env}/api
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  postgres_data:

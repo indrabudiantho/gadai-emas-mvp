@@ -14,6 +14,9 @@ import uploadRoutes from './routes/uploads';
 export function createApp() {
   const app = express();
 
+  // Trust 1 reverse-proxy hop (Nginx / AWS ALB) so rate limiting uses real client IP
+  app.set('trust proxy', 1);
+
   app.use(helmet());
   app.use(
     cors({

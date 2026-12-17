@@ -8,8 +8,12 @@ fi
 echo "Applying Prisma schema to PostgreSQL..."
 npx prisma db push --skip-generate
 
-echo "Seeding initial Gadai Emas data (idempotent)..."
-npx tsx prisma/seed.ts
+if [ "${SEED_DEMO_DATA:-true}" = "true" ]; then
+  echo "Seeding initial Gadai Emas data (idempotent)..."
+  npx tsx prisma/seed.ts
+else
+  echo "Skipping demo seed (SEED_DEMO_DATA=false)."
+fi
 
 echo "Starting Gadai Emas API server..."
 exec node dist/index.js
