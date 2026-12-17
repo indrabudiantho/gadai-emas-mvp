@@ -426,7 +426,7 @@ router.post(
       const branchId = req.user!.branchId;
 
       const loan = await prisma.pawnLoan.findFirst({
-        where: { id: req.params.id, branchId },
+        where: { id: String(req.params.id), branchId },
         include: { collateralItems: true },
       });
 
@@ -579,7 +579,7 @@ router.post(
   async (req, res, next) => {
     try {
       const loan = await prisma.pawnLoan.findFirst({
-        where: { id: req.params.id, branchId: req.user!.branchId },
+        where: { id: String(req.params.id), branchId: req.user!.branchId },
         include: { collateralItems: true },
       });
 
