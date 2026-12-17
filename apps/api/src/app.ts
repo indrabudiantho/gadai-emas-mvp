@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
 import { env } from './config/env';
 import { errorHandler } from './middleware/errorHandler';
 import authRoutes from './routes/auth';
@@ -26,6 +27,16 @@ export function createApp() {
   );
   app.use(express.json({ limit: '5mb' }));
 
+  const apiRateLimiter = rateLimit({
+    windowMs: 60 * 1000, // 1 minute
+    max: 120, // 120 requests per minute per IP
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      error: 'Terlalu banyak permintaan ke server. Silakan tunggu sebentar.',
+    },
+  });
+
   app.get('/api/health', (_req, res) => {
     res.json({
       status: 'ok',
@@ -33,6 +44,8 @@ export function createApp() {
       timestamp: new Date().toISOString(),
     });
   });
+
+  app.use('/api', apiRateLimiter);
 
   app.use('/api/auth', authRoutes);
   app.use('/api/customers', customerRoutes);

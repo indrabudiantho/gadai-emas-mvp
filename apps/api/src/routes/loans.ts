@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import {
   GoldKarat,
   LoanStatus,
@@ -27,6 +28,16 @@ import { generateReceiptPdf, generateSbgPdf } from '../services/pdfService';
 import { getPresignedDownloadUrl } from '../services/storageService';
 
 const router = Router();
+
+const pdfRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: 'Terlalu banyak permintaan cetak PDF. Silakan coba lagi dalam beberapa menit.',
+  },
+});
 
 const createLoanSchema = z.object({
   customerId: z.string().min(1, 'Nasabah wajib dipilih'),
@@ -648,10 +659,10 @@ router.post(
   }
 );
 
-router.get('/:id/pdf', async (req, res, next) => {
+router.get('/:id/pdf', pdfRateLimiter, async (req, res, next) => {
   try {
     const loan = await prisma.pawnLoan.findFirst({
-      where: { id: req.params.id, branchId: req.user!.branchId },
+      where: { id: String(req.params.id), branchId: req.user!.branchId },
       include: {
         branch: true,
         customer: true,
@@ -705,10 +716,10 @@ router.get('/:id/pdf', async (req, res, next) => {
   }
 });
 
-router.get('/payments/:paymentId/pdf', async (req, res, next) => {
+router.get('/payments/:paymentId/pdf', pdfRateLimiter, async (req, res, next) => {
   try {
     const payment = await prisma.payment.findFirst({
-      where: { id: req.params.paymentId, branchId: req.user!.branchId },
+      where: { id: String(req.params.paymentId), branchId: req.user!.branchId },
       include: {
         branch: true,
         cashier: true,

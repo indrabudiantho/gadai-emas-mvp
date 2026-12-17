@@ -187,4 +187,59 @@ router.get('/me', requireAuth, async (req, res, next) => {
   }
 });
 
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(6, 'Kata sandi saat ini wajib diisi'),
+  newPassword: z
+    .string()
+    .min(8, 'Kata sandi baru minimal 8 karakter')
+    .max(128, 'Kata sandi terlalu panjang'),
+});
+
+router.post('/change-password', requireAuth, async (req, res, next) => {
+  try {
+    const body = changePasswordSchema.parse(req.body);
+    if (body.currentPassword === body.newPassword) {
+      throw new AppError('Kata sandi baru harus berbeda dari kata sandi saat ini', 400);
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: req.user!.userId },
+    });
+    if (!user || !user.isActive) {
+      throw new AppError('Pengguna tidak ditemukan', 404);
+    }
+
+    const valid = await bcrypt.compare(body.currentPassword, user.passwordHash);
+    if (!valid) {
+      throw new AppError('Kata sandi saat ini tidak sesuai', 400);
+    }
+
+    const newHash = await bcrypt.hash(body.newPassword, 10);
+
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash: newHash },
+      }),
+      prisma.refreshToken.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      }),
+      prisma.auditLog.create({
+        data: {
+          branchId: user.branchId,
+          userId: user.id,
+          action: 'CHANGE_PASSWORD',
+          entityType: 'User',
+          entityId: user.id,
+        },
+      }),
+    ]);
+
+    res.json({ message: 'Kata sandi berhasil diperbarui. Silakan masuk kembali.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
 export default router;
