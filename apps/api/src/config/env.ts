@@ -19,4 +19,5 @@ export const env = {
   s3SecretAccessKey: process.env.S3_SECRET_ACCESS_KEY || undefined,
   s3ForcePathStyle: process.env.S3_FORCE_PATH_STYLE === 'true',
   s3PublicUrl: process.env.S3_PUBLIC_URL || undefined,
+  loanWorkflowArn: process.env.LOAN_WORKFLOW_ARN || undefined,
 };

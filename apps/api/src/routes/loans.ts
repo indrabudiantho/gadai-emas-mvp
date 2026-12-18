@@ -26,6 +26,7 @@ import {
 } from '../services/loanCalculator';
 import { generateReceiptPdf, generateSbgPdf } from '../services/pdfService';
 import { getPresignedDownloadUrl } from '../services/storageService';
+import { startLoanApprovalWorkflow } from '../services/workflowService';
 
 const router = Router();
 
@@ -411,6 +412,16 @@ router.post(
         return loan;
       });
 
+      const workflowExecutionArn = await startLoanApprovalWorkflow({
+        loanId: created.id,
+        ticketNumber: created.ticketNumber,
+        customerId: created.customerId,
+        isBlacklisted: customer.isBlacklisted,
+        ltvPercent: Number(created.ltvPercent),
+        principalAmount: Number(created.principalAmount),
+        managerApproved: Boolean(created.approvedById),
+      });
+
       res.status(201).json({
         data: {
           ...created,
@@ -420,6 +431,7 @@ router.post(
           ltvPercent: Number(created.ltvPercent),
           interestRatePer15Days: Number(created.interestRatePer15Days),
           adminFee: Number(created.adminFee),
+          workflowExecutionArn,
         },
       });
     } catch (err) {

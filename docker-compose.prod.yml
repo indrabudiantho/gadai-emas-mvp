@@ -36,6 +36,7 @@ services:
       S3_REGION: ${S3_REGION:?S3_REGION is required in .env}
       S3_BUCKET: ${S3_BUCKET:?S3_BUCKET is required in .env}
       S3_FORCE_PATH_STYLE: "false"
+      LOAN_WORKFLOW_ARN: ${LOAN_WORKFLOW_ARN:-}
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
     ports:
       - "127.0.0.1:4000:4000"
