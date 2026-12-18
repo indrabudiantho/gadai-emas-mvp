@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
+import { WorkflowGraphView, WorkflowGraphData } from '@/components/WorkflowGraphView';
 import { apiFetch, getStoredUser, openPdfInNewTab } from '@/lib/api';
 import {
   formatDateID,
@@ -37,6 +38,7 @@ interface LoanDetail {
   maturityDate: string;
   gracePeriodEndDate: string;
   renewalCount: number;
+  workflowExecutionArn?: string | null;
   notes?: string | null;
   customer: { fullName: string; nik: string; phone: string; address: string };
   appraiser: { name: string };
@@ -91,6 +93,9 @@ export default function DetailGadaiPage() {
   }, []);
 
   const [loan, setLoan] = useState<LoanDetail | null>(null);
+  const [workflow, setWorkflow] = useState<WorkflowGraphData | null>(null);
+  const [workflowLoading, setWorkflowLoading] = useState(false);
+  const [workflowError, setWorkflowError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -102,17 +107,35 @@ export default function DetailGadaiPage() {
   const [payNotes, setPayNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const loadWorkflow = useCallback(async () => {
+    setWorkflowLoading(true);
+    setWorkflowError('');
+    try {
+      const res = await apiFetch<{ data: WorkflowGraphData | null }>(
+        `/loans/${params.id}/workflow`
+      );
+      setWorkflow(res.data);
+    } catch (err) {
+      setWorkflowError(err instanceof Error ? err.message : 'Gagal memuat Graph View AWS Step Functions');
+    } finally {
+      setWorkflowLoading(false);
+    }
+  }, [params.id]);
+
   const loadLoan = useCallback(async () => {
     setLoading(true);
     try {
       const res = await apiFetch<{ data: LoanDetail }>(`/loans/${params.id}`);
       setLoan(res.data);
+      if (res.data.workflowExecutionArn) {
+        loadWorkflow();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memuat detail SBG');
     } finally {
       setLoading(false);
     }
-  }, [params.id]);
+  }, [params.id, loadWorkflow]);
 
   useEffect(() => {
     loadLoan();
@@ -344,6 +367,20 @@ export default function DetailGadaiPage() {
               </table>
             </div>
           </div>
+
+          {/* AWS Step Functions Graph View */}
+          {workflowError && (
+            <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+              <strong>Graph View AWS Step Functions:</strong> {workflowError}
+            </div>
+          )}
+          {workflow && (
+            <WorkflowGraphView
+              data={workflow}
+              loading={workflowLoading}
+              onRefresh={loadWorkflow}
+            />
+          )}
 
           {/* Payment History */}
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">

@@ -26,7 +26,7 @@ import {
 } from '../services/loanCalculator';
 import { generateReceiptPdf, generateSbgPdf } from '../services/pdfService';
 import { getPresignedDownloadUrl } from '../services/storageService';
-import { startLoanApprovalWorkflow } from '../services/workflowService';
+import { startLoanApprovalWorkflow, getWorkflowExecutionGraph } from '../services/workflowService';
 
 const router = Router();
 
@@ -422,6 +422,13 @@ router.post(
         managerApproved: Boolean(created.approvedById),
       });
 
+      if (workflowExecutionArn) {
+        await prisma.pawnLoan.update({
+          where: { id: created.id },
+          data: { workflowExecutionArn },
+        });
+      }
+
       res.status(201).json({
         data: {
           ...created,
@@ -670,6 +677,29 @@ router.post(
     }
   }
 );
+
+router.get('/:id/workflow', async (req, res, next) => {
+  try {
+    const loan = await prisma.pawnLoan.findFirst({
+      where: { id: String(req.params.id), branchId: req.user!.branchId },
+      select: { id: true, ticketNumber: true, workflowExecutionArn: true },
+    });
+
+    if (!loan) {
+      throw new AppError('Surat Bukti Gadai tidak ditemukan', 404);
+    }
+
+    if (!loan.workflowExecutionArn) {
+      res.json({ data: null });
+      return;
+    }
+
+    const graph = await getWorkflowExecutionGraph(loan.workflowExecutionArn);
+    res.json({ data: graph });
+  } catch (err) {
+    next(err);
+  }
+});
 
 router.get('/:id/pdf', pdfRateLimiter, async (req, res, next) => {
   try {

@@ -169,6 +169,7 @@ model PawnLoan {
   gracePeriodEndDate    DateTime
   status                LoanStatus @default(AKTIF)
   renewalCount          Int        @default(0)
+  workflowExecutionArn  String?
   notes                 String?
   createdAt             DateTime   @default(now())
   updatedAt             DateTime   @updatedAt
